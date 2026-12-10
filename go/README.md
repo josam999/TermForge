@@ -277,6 +277,7 @@ dry run: nothing was written. Re-run with --apply to make these changes.
 - اللي اتشغّل فعليًا على ترافيك حقيقي هو نسخ `linux/amd64` (نفس الكود ونفس الفلاجات).
 - مفيش أداة بتطلب root.
 - `lanmap` مش بيعمل ping حقيقي (محتاج صلاحيات)؛ بيستخدم TCP probes + جدول ARP.
+- المستودع فيه النسختين (arm64 و amd64)، والموبايل بينزّل نسخته هو بس. ولو عايز تحميل أصغر على بيانات الموبايل، سمّي الأدوات اللي انت عايزها: `sh install-go.sh qr jsonq` بينزّل دول بس.
 
 ---
 
@@ -553,3 +554,4 @@ Nothing needs to be installed on the device.
 - Everything that was actually run against real traffic was the `linux/amd64` build of the same code with the same flags.
 - No tool needs root.
 - `lanmap` does not send ICMP pings (that needs privileges); it uses TCP probes plus the ARP table.
+- The repo carries both architectures and the phone only fetches its own. To keep the download small on mobile data, name the tools you want: `sh install-go.sh qr jsonq` installs only those.
