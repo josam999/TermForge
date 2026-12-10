@@ -1,10 +1,32 @@
 #!/usr/bin/env bash
 # Term Forge installer — Termux friendly.
-# Copies the Python tools into $PREFIX/bin (Termux) or ~/.local/bin (Linux),
-# makes them executable, and runs the Go half's installer when it is there.
+# Two ways to run it:
+#   from a clone:      bash install.sh
+#   straight from the web:  curl -fsSL https://raw.githubusercontent.com/josam999/TermForge/main/install.sh | bash
+# Copies the Python tools into $PREFIX/bin on Termux (or ~/.local/bin elsewhere),
+# makes sure that folder is on PATH, then installs the Go binaries.
 set -eu
 
-HERE=$(cd "$(dirname "$0")" && pwd)
+REPO="${TF_REPO:-https://raw.githubusercontent.com/josam999/TermForge/main}"
+
+PY_TOOLS="
+data/csv_clean
+data/csv_query
+data/xlsx2csv
+data/xlsx_write
+data/json_csv
+files/tidy_folder
+files/dupes
+files/backup
+files/bulk_replace
+files/hash_check
+files/photos_sort
+text/text_stats
+text/pdf_text
+security/secrets_scan
+"
+
+HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd || pwd)
 
 if [ -n "${PREFIX:-}" ] && [ -d "${PREFIX}/bin" ]; then
   BIN="${PREFIX}/bin"
@@ -13,15 +35,27 @@ else
   BIN="${HOME}/.local/bin"
   WHERE="~/.local/bin"
 fi
-
 mkdir -p "$BIN"
 
+if command -v curl >/dev/null 2>&1; then
+  dl() { curl -fsSL "$1" -o "$2"; }
+elif command -v wget >/dev/null 2>&1; then
+  dl() { wget -qO "$2" "$1"; }
+else
+  echo "محتاج curl أو wget / need curl or wget" >&2
+  exit 1
+fi
+
 count=0
-for file in "$HERE"/python/*/*.py; do
-  [ -f "$file" ] || continue
-  name=$(basename "$file" .py)
+for rel in $PY_TOOLS; do
+  name=$(basename "$rel")
+  src="$HERE/python/$rel.py"
   target="$BIN/$name"
-  cp "$file" "$target"
+  if [ -f "$src" ]; then
+    cp "$src" "$target"
+  else
+    dl "$REPO/python/$rel.py" "$target"
+  fi
   if [ "$(head -c 2 "$target")" != "#!" ]; then
     printf '#!/usr/bin/env python3\n' > "$target.new"
     cat "$target" >> "$target.new"
@@ -46,7 +80,7 @@ case ":${PATH}:" in
       fi
     done
     if [ -z "$added" ]; then
-      printf '# Term Forge\nexport PATH="%s:$PATH"\n' "$BIN" >> "${HOME}/.bashrc"
+      printf '\n# Term Forge\nexport PATH="%s:$PATH"\n' "$BIN" >> "${HOME}/.bashrc"
       added=" ${HOME}/.bashrc (new)"
     fi
     echo "زوّدت $BIN على PATH في:$added"
@@ -55,16 +89,23 @@ case ":${PATH}:" in
     ;;
 esac
 
+export TF_REPO="$REPO"
 if [ -f "$HERE/go/install-go.sh" ]; then
   echo ""
   echo "بشغّل نصف Go / running the Go half..."
   sh "$HERE/go/install-go.sh" || echo "نصف Go فشل، نصّب بايثون تمام / Go half failed, Python tools are installed"
 else
-  echo ""
-  echo "go/install-go.sh لسه مش موجود، كمّلت بأدوات بايثون."
-  echo "go/install-go.sh is not in this checkout yet, carried on with the Python tools."
+  tmp="${TMPDIR:-/tmp}/termforge-install-go.$$"
+  if dl "$REPO/go/install-go.sh" "$tmp"; then
+    echo ""
+    echo "بشغّل نصف Go / running the Go half..."
+    sh "$tmp" || echo "نصف Go فشل، نصّب بايثون تمام / Go half failed, Python tools are installed"
+    rm -f "$tmp"
+  else
+    echo "مقدرتش أنزّل نصف Go / could not fetch the Go half" >&2
+  fi
 fi
 
 echo ""
 echo "جرّب: csv_clean --help   |   try: csv_clean --help"
-echo "اختبار كامل: python3 \"$HERE/python/selftest.py\"   |   full test: python3 python/selftest.py"
+echo "اللي اتظبط: $BIN   |   installed into: $BIN"
