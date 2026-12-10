@@ -96,6 +96,26 @@ def detect_encoding(raw):
     return raw.decode("latin-1")
 
 
+def unique_header(header):
+    """sqlite refuses a table with two columns of the same name, and CSV exports do
+    repeat one ("total" twice). The first keeps its name, the rest take _2, _3 ...
+    """
+    taken = set()
+    out = []
+    renamed = []
+    for name in header:
+        candidate = name
+        n = 1
+        while candidate in taken:
+            n += 1
+            candidate = "%s_%d" % (name, n)
+        if candidate != name:
+            renamed.append((name, candidate))
+        taken.add(candidate)
+        out.append(candidate)
+    return out, renamed
+
+
 def read_csv(path, delimiter=None):
     with open(path, "rb") as fh:
         text = detect_encoding(fh.read())
@@ -107,9 +127,9 @@ def read_csv(path, delimiter=None):
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
     rows = list(reader)
     if not rows:
-        return [], []
-    header = [h.strip() or "col%d" % (i + 1) for i, h in enumerate(rows[0])]
-    return header, rows[1:]
+        return [], [], []
+    header, renamed = unique_header([h.strip() or "col%d" % (i + 1) for i, h in enumerate(rows[0])])
+    return header, rows[1:], renamed
 
 
 def column_types(header, rows, all_text):
@@ -242,14 +262,28 @@ def main(argv=None):
     if not tables:
         sys.stderr.write("csv_query: هات ملف CSV واحد على الأقل / give at least one CSV file\n")
         return 2
+    # two files can land on the same table name (sales.csv and Sales.csv, my-data.csv
+    # and my_data.csv), and the failure used to surface as a raw sqlite error
+    by_name = {}
+    for name, path in tables:
+        if name in by_name:
+            sys.stderr.write(
+                "csv_query: الملفين دول هيبقوا نفس الجدول \"%s\": %s و %s\n"
+                "            use --table name=file to give one of them another name\n"
+                % (name, by_name[name], path))
+            return 2
+        by_name[name] = path
 
     conn = sqlite3.connect(":memory:")
     counts = []
     for name, path in tables:
-        header, rows = read_csv(path, args.delimiter)
+        header, rows, renamed = read_csv(path, args.delimiter)
         if not header:
             sys.stderr.write("csv_query: الملف فاضي / empty file: %s\n" % path)
             return 1
+        for old_name, new_name in renamed:
+            sys.stderr.write("csv_query: عمود مكرر \"%s\" بقى \"%s\" / duplicate column renamed\n"
+                             % (old_name, new_name))
         loaded = load(conn, name, header, rows, args.all_text)
         counts.append((name, header, loaded))
 

@@ -259,6 +259,20 @@ def test_csv_query(root):
     code, out, err = run("data/csv_query.py", os.path.join(root, "sales.csv"),
                          "--sql", "DELETE FROM sales")
     check("csv_query: refuses writes", code == 2, out + err)
+    # a CSV export can repeat a column name, and sqlite refuses that outright
+    dup = os.path.join(root, "dup_header.csv")
+    with open(dup, "w", encoding="utf-8", newline="") as fh:
+        fh.write("id,total,total\n1,10,20\n2,30,40\n")
+    code, out, err = run("data/csv_query.py", dup, "--sql", "SELECT total_2 FROM dup_header")
+    check("csv_query: repeated column name is renamed, not a crash",
+          code == 0 and "20" in out and "total_2" in out, out + err)
+    # two files can map to the same table name (sales.csv and Sales.csv)
+    twin = os.path.join(root, "Sales.csv")
+    shutil.copyfile(os.path.join(root, "sales.csv"), twin)
+    code, out, err = run("data/csv_query.py", os.path.join(root, "sales.csv"), twin,
+                         "--sql", "SELECT count(*) FROM sales")
+    check("csv_query: two files on one table name is a clear error",
+          code == 2 and "--table" in err and "Traceback" not in err, out + err)
 
 
 def test_xlsx2csv(root):
