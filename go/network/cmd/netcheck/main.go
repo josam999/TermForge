@@ -24,6 +24,7 @@ func main() {
 	workers := flag.Int("workers", 128, "parallel connections")
 	maxPorts := flag.Int("max-ports", 4096, "refuse to scan more ports than this")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: netcheck [flags] [host:port ...]\n\n")
 		fmt.Fprintf(os.Stderr, "With no arguments it lists the local addresses and the default gateway.\n")
 		fmt.Fprintf(os.Stderr, "With host:port arguments it tests each one.\n")
@@ -295,3 +296,27 @@ func boolInt(b bool) int {
 	}
 	return 0
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `netcheck — عناوين الجهاز واختبار البورتات
+
+من غير أي حاجة: بيوريك عناوين الجهاز والجيت واي.
+بـ host:port: بيختبر كل واحد فيهم.
+بـ --scan: بيمسح بورتات جهاز.
+
+الاستخدام:
+  netcheck [flags] [host:port ...]
+
+أمثلة:
+  netcheck
+  netcheck 192.168.1.1:80 192.168.1.1:22
+  netcheck --scan 192.168.1.1 --ports 1-1024
+
+الخيارات:
+  --scan HOST      يمسح بورتات الجهاز ده
+  --ports LIST     البورتات: قايمة ومدى، مثال 22,80,8000-8010 (افتراضي 22,80,443,8080)
+  --max-ports N    يرفض يمسح أكتر من كده (افتراضي 4096)
+  --timeout D      مهلة كل اتصال (افتراضي 700ms)
+  --workers N      اتصالات متوازية (افتراضي 128)
+  --version        يطبع الإصدار ويخرج
+`

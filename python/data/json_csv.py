@@ -211,16 +211,26 @@ def main(argv=None):
         if first == "-":
             sys.stderr.write("json_csv: قول --to مع stdin / use --to with stdin\n")
             return 2
-        direction = "json" if first.lower().endswith(".json") else "csv"
+        # --to names the OUTPUT format: a .json input means JSON -> CSV.
+        direction = "csv" if first.lower().endswith(".json") else "json"
 
     if direction == "csv":
         rows = []
         for path in args.inputs:
-            if path == "-":
-                data = json.load(sys.stdin)
-            else:
-                with open(path, "r", encoding=args.encoding or "utf-8") as fh:
-                    data = json.load(fh)
+            try:
+                if path == "-":
+                    data = json.load(sys.stdin)
+                else:
+                    with open(path, "r", encoding=args.encoding or "utf-8") as fh:
+                        data = json.load(fh)
+            except OSError as exc:
+                sys.stderr.write("json_csv: مقدرتش أفتح الملف / cannot open %s: %s\n"
+                                 % (path, exc.strerror or exc))
+                return 1
+            except (ValueError, UnicodeDecodeError) as exc:
+                sys.stderr.write("json_csv: %s مش JSON صح / not valid JSON: %s\n"
+                                 % (path, exc))
+                return 1
             rows.extend(json_to_rows(data, not args.no_flatten))
         out = args.out or "-"
         return write_csv(rows, out, args.delimiter or ",", "utf-8-sig")
@@ -228,14 +238,27 @@ def main(argv=None):
     records = []
     delimiter = args.delimiter
     for path in args.inputs:
-        rows, delimiter, _name = read_csv(path, delimiter, args.encoding)
+        try:
+            rows, delimiter, _name = read_csv(path, delimiter, args.encoding)
+        except OSError as exc:
+            sys.stderr.write("json_csv: مقدرتش أفتح الملف / cannot open %s: %s\n"
+                             % (path, exc.strerror or exc))
+            return 1
+        except UnicodeDecodeError as exc:
+            sys.stderr.write("json_csv: ترميز غلط في %s / cannot decode: %s\n" % (path, exc))
+            return 1
         records.extend(rows)
     if args.types:
         records = [{k: infer(v) for k, v in row.items()} for row in records]
     text = json.dumps(records, ensure_ascii=False, indent=args.indent)
     if args.out and args.out != "-":
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(text + "\n")
+        try:
+            with open(args.out, "w", encoding="utf-8") as fh:
+                fh.write(text + "\n")
+        except OSError as exc:
+            sys.stderr.write("json_csv: مقدرتش أكتب %s / cannot write %s: %s\n"
+                             % (args.out, args.out, exc.strerror or exc))
+            return 1
         sys.stderr.write("json_csv: كتبت %d صف في %s / wrote %d rows to %s\n"
                          % (len(records), args.out, len(records), args.out))
     else:

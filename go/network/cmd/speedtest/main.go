@@ -38,6 +38,7 @@ func main() {
 	skipUp := flag.Bool("no-upload", false, "skip the upload test")
 	asJSON := flag.Bool("json", false, "print JSON instead of a table")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: speedtest [flags]\n\n")
 		fmt.Fprintf(os.Stderr, "Measure latency, download speed and upload speed against a public endpoint.\n\n")
 		fmt.Fprintf(os.Stderr, "examples:\n")
@@ -244,3 +245,27 @@ func isTerminal(f *os.File) bool {
 }
 
 var _ = errors.New
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `speedtest — سرعة النت من الترمنس
+
+بيقيس زمن الاستجابة وسرعة التنزيل وسرعة الرفع مع سيرفر عام.
+
+الاستخدام:
+  speedtest [flags]
+
+أمثلة:
+  speedtest
+  speedtest --down 50 --up 20
+  speedtest --json
+
+الخيارات:
+  --down N         ميجابايت تتنزّل (افتراضي 25)
+  --up N           ميجابايت تترفع (افتراضي 10)
+  --no-download    من غير اختبار التنزيل
+  --no-upload      من غير اختبار الرفع
+  --url URL        سيرفر الاختبار (افتراضي https://speed.cloudflare.com)
+  --timeout D      مهلة كل نقل (افتراضي 1m0s)
+  --json           خروج JSON بدل الجدول
+  --version        يطبع الإصدار ويخرج
+`

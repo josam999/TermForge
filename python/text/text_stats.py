@@ -74,10 +74,29 @@ def read_text(path, encoding):
         if not enc:
             continue
         try:
-            return raw.decode(enc), path
+            text = raw.decode(enc)
         except UnicodeDecodeError:
             continue
-    return raw.decode("latin-1", "replace"), path
+        if looks_binary(text):
+            raise ValueError("مش ملف نص / not a text file")
+        return text, path
+    text = raw.decode("latin-1", "replace")
+    if looks_binary(text):
+        raise ValueError("مش ملف نص / not a text file")
+    return text, path
+
+
+def looks_binary(text):
+    """True when a big share of the characters are control bytes, not text."""
+    if not text:
+        return False
+    sample = text[:200000]
+    odd = 0
+    for ch in sample:
+        code = ord(ch)
+        if code == 0xfffd or (code < 32 and ch not in "\t\n\r\f\v") or 0x7f <= code <= 0x9f:
+            odd += 1
+    return odd / len(sample) > 0.05
 
 
 def stats_for(text, top, min_length, skip_stop):
@@ -125,6 +144,9 @@ def main(argv=None):
             text, label = read_text(path, args.encoding)
         except OSError as exc:
             sys.stderr.write("text_stats: مقدرتش أقرا / cannot read %s: %s\n" % (path, exc))
+            return 1
+        except ValueError as exc:
+            sys.stderr.write("text_stats: %s: %s\n" % (path, exc))
             return 1
         results.append((label, stats_for(text, args.top, args.min_length, args.ignore_stopwords)))
 

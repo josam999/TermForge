@@ -3,6 +3,7 @@
 """pdf_text - استخراج نص من PDF بـ zlib / pull text out of a PDF, honestly."""
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -11,7 +12,7 @@ import zlib
 
 AR = """pdf_text - نص من ملف PDF
 
-بيفك ضغط محتوى الصفحات بـ zlib وبيقرا أوامر النص بنفسه.
+بيفك ضغط محتوى الصفحات (Flate و ASCII85 و ASCIIHex و LZW) وبيقرا أوامر النص بنفسه.
 بيقرا جداول ToUnicode لما تكون موجودة، عشان الحروف تطلع صح مش رموز.
 
 بصراحة: مش كل PDF هينفع. الصفحات الممسوحة (صور) ملهاش نص أصلًا،
@@ -37,8 +38,9 @@ AR = """pdf_text - نص من ملف PDF
 
 EN = """pdf_text - text from a PDF
 
-Decompresses page content with zlib and reads the text operators itself.
-Uses ToUnicode maps when the file has them, so letters come out as letters.
+Decompresses page content (Flate, ASCII85, ASCIIHex and LZW filters) and reads
+the text operators itself. Uses ToUnicode maps when the file has them, so
+letters come out as letters.
 
 Honestly: not every PDF will work. Scanned pages have no text layer, and some
 fonts use encodings this cannot map. The tool tells you page by page what it
@@ -262,18 +264,117 @@ def split_dict_stream(body):
     return dict_text, rest[position:end]
 
 
+def stream_filters(dict_text):
+    """The /Filter chain of a stream, in the order it must be undone."""
+    many = re.search(r"/Filter\s*\[(.*?)\]", dict_text, re.S)
+    if many:
+        return re.findall(r"/([A-Za-z0-9]+)", many.group(1))
+    single = re.search(r"/Filter\s*/([A-Za-z0-9]+)", dict_text)
+    if single:
+        return [single.group(1)]
+    return []
+
+
+def ascii85_decode(data):
+    text = data.strip()
+    if text.startswith(b"<~"):
+        text = text[2:]
+    end = text.find(b"~>")
+    if end != -1:
+        text = text[:end]
+    text = b"".join(text.split())
+    try:
+        return base64.a85decode(text)
+    except ValueError:
+        return None
+
+
+def asciihex_decode(data):
+    text = data.strip()
+    if text.endswith(b">"):
+        text = text[:-1]
+    text = b"".join(text.split())
+    if len(text) % 2:
+        text += b"0"
+    try:
+        return bytes.fromhex(text.decode("latin-1"))
+    except ValueError:
+        return None
+
+
+def inflate(data):
+    try:
+        return zlib.decompress(data)
+    except zlib.error:
+        try:
+            return zlib.decompressobj().decompress(data)
+        except zlib.error:
+            return None
+
+
+# Filters that carry images or data we cannot read as text: say so instead of
+# handing back the raw bytes as if they were page text.
+OPAQUE_FILTERS = ("DCTDecode", "JPXDecode", "CCITTFaxDecode", "JBIG2Decode",
+                  "RunLengthDecode", "Crypt")
+
+
 def decode_stream(dict_text, stream):
     if stream is None:
         return None
-    if "FlateDecode" not in dict_text:
-        return stream
-    try:
-        return zlib.decompress(stream)
-    except zlib.error:
-        try:
-            return zlib.decompressobj().decompress(stream)
-        except zlib.error:
+    data = stream
+    for name in stream_filters(dict_text):
+        if name in ("ASCII85Decode", "A85"):
+            data = ascii85_decode(data)
+        elif name in ("ASCIIHexDecode", "AHx"):
+            data = asciihex_decode(data)
+        elif name in ("FlateDecode", "Fl"):
+            data = inflate(data)
+        elif name in ("LZWDecode", "LZW"):
+            data = lzw_decode(data)
+        elif name in OPAQUE_FILTERS:
             return None
+        else:
+            return None
+        if data is None:
+            return None
+    return data
+
+
+def lzw_decode(data):
+    """Plain PDF LZW (EarlyChange=1, the default)."""
+    out = bytearray()
+    table = [bytes([i]) for i in range(256)] + [b"", b""]
+    width = 9
+    bits = 0
+    buffer = 0
+    prev = None
+    for byte in data:
+        buffer = (buffer << 8) | byte
+        bits += 8
+        while bits >= width:
+            code = (buffer >> (bits - width)) & ((1 << width) - 1)
+            bits -= width
+            if code == 256:
+                table = table[:258]
+                width = 9
+                prev = None
+                continue
+            if code == 257:
+                return bytes(out)
+            if code < len(table):
+                entry = table[code]
+            elif prev is not None:
+                entry = prev + prev[:1]
+            else:
+                return None
+            out += entry
+            if prev is not None:
+                table.append(prev + entry[:1])
+            prev = entry
+            size = len(table) + 2
+            if size >= (1 << width) and width < 12:
+                width += 1
+    return bytes(out)
 
 
 def hex_to_text(hex_text):

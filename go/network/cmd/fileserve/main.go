@@ -37,6 +37,7 @@ func main() {
 	port := flag.Int("port", 8080, "port to listen on")
 	auth := flag.String("auth", "", "require basic auth, as user:pass")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: fileserve [flags] <folder>\n\n")
 		fmt.Fprintf(os.Stderr, "Serve a folder over the local network: browse it, download from it, upload to it.\n\n")
 		fmt.Fprintf(os.Stderr, "examples:\n")
@@ -524,3 +525,22 @@ func (s *server) handlePut(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 	fmt.Fprintf(w, "stored %d bytes at %s\n", n, r.URL.Path)
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `fileserve — شارك فولدر على الواي فاي
+
+بيشغّل سيرفر صغير على الجهاز: أي حد على نفس الشبكة يفتح الفولدر،
+ينزّل منه، ويرفع عليه، ومعاه QR تفتحه من الموبايل التاني.
+
+الاستخدام:
+  fileserve [flags] <folder>
+
+أمثلة:
+  fileserve ~/share
+  fileserve --port 9000 --auth sami:secret ~/share
+
+الخيارات:
+  --port N          البورت اللي يسمع عليه (افتراضي 8080)
+  --auth user:pass  كلمة سر بسيطة قبل ما حد يفتح
+  --version         يطبع الإصدار ويخرج
+`

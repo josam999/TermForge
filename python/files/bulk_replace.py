@@ -113,6 +113,23 @@ def latest_log(log_dir):
     return runs[-1]
 
 
+def write_manifest(manifest, path):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
+def undo_runs(log_dir):
+    """Newest first, only runs that actually wrote a manifest."""
+    if not os.path.isdir(log_dir):
+        return []
+    runs = [os.path.join(log_dir, d) for d in os.listdir(log_dir)
+            if os.path.isdir(os.path.join(log_dir, d))]
+    runs.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    return [r for r in runs if os.path.isfile(os.path.join(r, "manifest.json"))]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="bulk_replace",
@@ -139,21 +156,39 @@ def main(argv=None):
         os.path.join(folder, DEFAULT_LOG)
 
     if args.undo:
-        run_dir = latest_log(log_dir)
-        if not run_dir:
+        runs = undo_runs(log_dir)
+        if not runs:
             sys.stderr.write("bulk_replace: مفيش سجل رجوع / no undo log in %s\n" % log_dir)
             return 1
+        run_dir = runs[0]
         manifest_path = os.path.join(run_dir, "manifest.json")
-        with open(manifest_path, "r", encoding="utf-8") as fh:
-            manifest = json.load(fh)
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as fh:
+                manifest = json.load(fh)
+        except (OSError, ValueError) as exc:
+            sys.stderr.write("bulk_replace: سجل الرجوع تالف / undo log unreadable: %s\n" % exc)
+            return 1
         restored = 0
-        for entry in manifest["files"]:
+        failed = []
+        for entry in manifest.get("files", []):
             backup = os.path.join(run_dir, "files", entry["rel"])
             target = os.path.join(folder, entry["rel"])
-            if os.path.isfile(backup):
+            if not os.path.isfile(backup):
+                failed.append((entry["rel"], "النسخة الاحتياطية مش موجودة / backup missing"))
+                continue
+            try:
                 os.makedirs(os.path.dirname(target) or folder, exist_ok=True)
                 shutil.copy2(backup, target)
-                restored += 1
+            except OSError as exc:
+                failed.append((entry["rel"], exc.strerror or str(exc)))
+                continue
+            restored += 1
+        if failed:
+            for rel, why in failed:
+                sys.stderr.write("bulk_replace: مقدرتش أرجّع %s / could not restore: %s\n" % (rel, why))
+            sys.stderr.write("bulk_replace: اتارجع %d من %d · السجل سايب زي ما هو / restored %d of %d, log kept\n"
+                             % (restored, restored + len(failed), restored, restored + len(failed)))
+            return 1
         shutil.rmtree(run_dir)
         print("اترجّع %d ملف / restored %d files" % (restored, restored))
         return 0
@@ -201,22 +236,40 @@ def main(argv=None):
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = os.path.join(log_dir, stamp)
     backup_root = os.path.join(run_dir, "files")
+    manifest_path = os.path.join(run_dir, "manifest.json")
     manifest = {"when": stamp, "folder": folder, "pattern": args.pattern,
                 "replacement": args.replacement, "files": []}
+    os.makedirs(run_dir, exist_ok=True)
+    # The undo log is written before the first file changes and again after each
+    # one, so an interrupted or half-failed run still leaves an exact way back.
+    write_manifest(manifest, manifest_path)
     written = 0
+    skipped = []
     for change in changes:
         backup = os.path.join(backup_root, change["rel"])
-        os.makedirs(os.path.dirname(backup), exist_ok=True)
-        shutil.copy2(change["full"], backup)
         new_text = regex.sub(args.replacement, change["text"])
-        with open(change["full"], "w", encoding=args.encoding, newline="") as fh:
-            fh.write(new_text)
+        try:
+            os.makedirs(os.path.dirname(backup), exist_ok=True)
+            shutil.copy2(change["full"], backup)
+            with open(change["full"], "w", encoding=args.encoding, newline="") as fh:
+                fh.write(new_text)
+        except OSError as exc:
+            skipped.append((change["rel"], exc.strerror or str(exc)))
+            continue
         manifest["files"].append({"rel": change["rel"], "matches": change["count"]})
+        write_manifest(manifest, manifest_path)
         written += 1
-    with open(os.path.join(run_dir, "manifest.json"), "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, ensure_ascii=False, indent=2)
-    print("اتعدل %d ملف / changed %d files · الرجوع: bulk_replace %s --undo"
-          % (written, written, folder))
+    if written:
+        print("اتعدل %d ملف / changed %d files · الرجوع: bulk_replace %s --undo"
+              % (written, written, folder))
+    if skipped:
+        for rel, why in skipped:
+            sys.stderr.write("bulk_replace: مقدرتش أكتب %s / cannot write: %s\n" % (rel, why))
+        sys.stderr.write("bulk_replace: اتخطى %d ملف · الملفات دي زي ما هي / skipped %d files, left untouched\n"
+                         % (len(skipped), len(skipped)))
+        return 1
+    if not written:
+        shutil.rmtree(run_dir, ignore_errors=True)
     return 0
 
 

@@ -12,7 +12,8 @@ AR = """csv_clean - تنظيف ملفات CSV
 
 بياخد ملف CSV أو أكتر، ويشيل المسافات الزايدة من أول وآخر كل خانة،
 ويحذف الصفوف الفاضية والمكررة، ويوحّد الأعمدة بين الملفات،
-ويكتشف الترميز لوحده (utf-8 / utf-8-sig / cp1256 / latin-1).
+ويكتشف الترميز لوحده (utf-8 / utf-8-sig / cp1256 / latin-1)،
+ولو الملف مخلوط (سطور UTF-8 وسطور cp1256) بيفك كل سطر بترميزه.
 
 الاستخدام:
   csv_clean data.csv
@@ -37,7 +38,8 @@ EN = """csv_clean - clean and unify CSV files
 
 Reads one or more CSV files, trims every cell, drops blank and duplicate
 rows, unifies the column set across files, and detects the encoding
-(utf-8, utf-8-sig, cp1256, latin-1).
+(utf-8, utf-8-sig, cp1256, latin-1). A mixed file (some UTF-8 lines, some
+cp1256) is decoded line by line, so one legacy line does not garble the rest.
 
 Usage:
   csv_clean data.csv
@@ -60,6 +62,36 @@ Exit codes: 0 ok, 1 unreadable input, 2 bad usage
 ENCODINGS = ("utf-8", "cp1256", "latin-1")
 
 
+def decode_lines(raw):
+    """Decode a file line by line when it mixes UTF-8 with a legacy Arabic codec.
+
+    A single stray cp1256 line used to turn the whole file into mojibake. Returns
+    None when the file is not actually mixed, so the plain paths still decide.
+    """
+    lines = raw.splitlines(keepends=True)
+    if len(lines) < 2:
+        return None
+    out = []
+    legacy = 0
+    for line in lines:
+        try:
+            out.append(line.decode("utf-8"))
+            continue
+        except UnicodeDecodeError:
+            pass
+        try:
+            decoded = line.decode("cp1256")
+        except UnicodeDecodeError:
+            return None
+        if not any("\u0600" <= ch <= "\u06ff" for ch in decoded):
+            return None      # a Latin-1 byte, not a legacy Arabic line
+        out.append(decoded)
+        legacy += 1
+    if legacy == 0 or legacy == len(lines):
+        return None
+    return "".join(out)
+
+
 def detect_encoding(raw):
     """Return (text, encoding name) for raw bytes."""
     if raw.startswith(b"\xef\xbb\xbf"):
@@ -71,6 +103,9 @@ def detect_encoding(raw):
         return raw.decode("utf-8"), "utf-8"
     except UnicodeDecodeError:
         pass
+    mixed = decode_lines(raw)
+    if mixed is not None:
+        return mixed, "utf-8+cp1256"
     try:
         txt = raw.decode("cp1256")
     except UnicodeDecodeError:

@@ -34,6 +34,7 @@ func main() {
 	raw := flag.Bool("raw", false, "print strings and numbers without JSON quoting")
 	compact := flag.Bool("compact", false, "print on one line")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: jsonq [flags] <path> [file]\n\n")
 		fmt.Fprintf(os.Stderr, "Read JSON from a file or stdin and select part of it.\n")
 		fmt.Fprintf(os.Stderr, "Path syntax: .name, .a.b, [0], [-1], [*], .users[*].name, .a.*.b\n\n")
@@ -272,3 +273,25 @@ func typeName(v any) string {
 	}
 	return "value"
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `jsonq — سؤال سريع في JSON
+
+بيقرا JSON من ملف أو stdin ويطلع الجزء اللي إنت عايزه.
+الصيغة: .name و .a.b و [0] و [-1] و [*] و .users[*].name و .a.*.b
+
+الاستخدام:
+  jsonq [flags] <path> [file]
+
+أمثلة:
+  jsonq .name data.json
+  curl -s https://api.example.com/users | jsonq '.users[*].email' --raw
+  jsonq --keys .config settings.json
+  jsonq '.items[0]' cart.json
+
+الخيارات:
+  --keys           يطلع أسماء المفاتيح بدل القيمة
+  --raw            نصوص وأرقام من غير علامات JSON
+  --compact        سطر واحد
+  --version        يطبع الإصدار ويخرج
+`

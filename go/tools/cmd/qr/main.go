@@ -16,6 +16,7 @@ const version = "1.0.0"
 
 func main() {
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: qr [flags] [text ...]\n\n")
 		fmt.Fprintf(os.Stderr, "Render text or a URL as a QR code in the terminal.\n")
 		fmt.Fprintf(os.Stderr, "The text comes from the arguments, or from stdin when none are given.\n\n")
@@ -82,3 +83,25 @@ func parseLevel(s string) (qr.Level, error) {
 	}
 	return qr.M, fmt.Errorf("unknown error correction level %q (use L, M, Q or H)", s)
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `qr — QR في الترمنس
+
+بيرسم نص أو لينك QR تقدر تصوّره من موبايل تاني.
+النص من الأرجومنتس، أو من stdin لو مفيش أرجومنتس.
+
+الاستخدام:
+  qr [flags] [text ...]
+
+أمثلة:
+  qr https://example.com
+  echo 'wifi:hello' | qr
+  qr --plain --ecc H 'https://example.com/long/path?x=1'
+
+الخيارات:
+  --ecc L          مستوى تصحيح الخطأ: L أو M أو Q أو H (افتراضي M)
+  --plain          من غير ألوان ANSI، بلوكات عادية للترمنال الفاتح
+  --invert         يعكس الأبيض والأسود
+  --quiet N        عرض الهامش بالوحدات (افتراضي 2)
+  --version        يطبع الإصدار ويخرج
+`

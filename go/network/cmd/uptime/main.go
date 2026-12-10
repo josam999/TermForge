@@ -41,6 +41,7 @@ func main() {
 	once := flag.Bool("once", false, "check once and exit, non-zero if any URL is down")
 	quiet := flag.Bool("quiet", false, "only print state changes and the final summary")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: uptime [flags] <url> [url ...]\n\n")
 		fmt.Fprintf(os.Stderr, "Check each URL, print its status code and response time, and shout when one\n")
 		fmt.Fprintf(os.Stderr, "goes down and when it comes back.\n\n")
@@ -269,3 +270,24 @@ func fmtDur(d time.Duration) string {
 	}
 	return d.Round(10 * time.Millisecond).String()
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `uptime — راقب موقع واعرف امتى وقع
+
+بيختبر كل لينك، ويطبع كود الحالة وزمن الرد، وبينبّه لما يقع ولما يرجع.
+
+الاستخدام:
+  uptime [flags] <url> [url ...]
+
+أمثلة:
+  uptime https://example.com
+  uptime --interval 10s --timeout 3s https://a.example https://b.example
+  uptime --once https://example.com && echo all good
+
+الخيارات:
+  --interval D     الوقت بين الدورات (افتراضي 30s)
+  --once           مرة واحدة ويخرج، بكود مش صفر لو أي لينك واقع
+  --quiet          التغييرات والملخص بس
+  --timeout D      مهلة كل طلب (افتراضي 10s)
+  --version        يطبع الإصدار ويخرج
+`

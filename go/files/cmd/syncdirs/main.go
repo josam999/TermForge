@@ -28,6 +28,7 @@ func main() {
 	checksum := flag.Bool("checksum", false, "compare file contents with sha256 instead of size and time")
 	excludes := flag.String("exclude", "", "comma separated names or globs to skip, e.g. .git,*.tmp")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: syncdirs [flags] <src> <dst>\n\n")
 		fmt.Fprintf(os.Stderr, "Compare two folders and sync SRC into DST, one way. Nothing is written\n")
 		fmt.Fprintf(os.Stderr, "unless you pass --apply, and nothing is deleted unless you pass --delete-extra.\n\n")
@@ -347,3 +348,25 @@ func humanSize(n int64) string {
 	}
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `syncdirs — مزامنة مجلدين في اتجاه واحد
+
+بيقارن مجلدين وينسخ من SRC لـ DST. مفيش حاجة بتتكتب من غير --apply،
+ومفيش حاجة بتتمسح من غير --delete-extra.
+
+الاستخدام:
+  syncdirs [flags] <src> <dst>
+
+أمثلة:
+  syncdirs ~/photos /sdcard/photos
+  syncdirs --apply ~/notes /sdcard/notes
+  syncdirs --apply --delete-extra --exclude .git ~/project /sdcard/project
+
+الخيارات:
+  --apply          نفّذ التغييرات (من غيره تجربة بس)
+  --delete-extra   امسح كمان اللي في DST ومش في SRC
+  --checksum       قارن المحتوى بـ sha256 بدل الحجم والوقت
+  --exclude LIST   أسماء أو أنماط تتخطاها، مثال .git,*.tmp
+  --version        يطبع الإصدار ويخرج
+`

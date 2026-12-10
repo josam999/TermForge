@@ -38,6 +38,7 @@ func main() {
 	noDNS := flag.Bool("no-dns", false, "skip reverse DNS lookups")
 	asJSON := flag.Bool("json", false, "print JSON instead of a table")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: lanmap [flags]\n\n")
 		fmt.Fprintf(os.Stderr, "Show this machine's addresses, then sweep the local subnet and name the hosts\n")
 		fmt.Fprintf(os.Stderr, "that answer, using TCP probes and the ARP table.\n\n")
@@ -341,3 +342,27 @@ func parsePorts(spec string) ([]int, error) {
 	}
 	return out, nil
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `lanmap — أجهزة الشبكة المحلية
+
+بيوريك عناوين الجهاز، وبعدها بيمسح الشبكة المحلية ويسمّي الأجهزة اللي بترد،
+بمسبار TCP وجدول ARP.
+
+الاستخدام:
+  lanmap [flags]
+
+أمثلة:
+  lanmap
+  lanmap --cidr 192.168.1.0/24 --ports 22,80,8080
+
+الخيارات:
+  --cidr NET       الشبكة اللي يمسحها (افتراضي: شبكات الجهاز)
+  --ports LIST     البورتات اللي بيجسّ بيها (افتراضي 22,80,443,53,445)
+  --max-hosts N    يرفض يمسح أكتر من كده (افتراضي 1024)
+  --no-dns         من غير بحث عكسي عن الأسماء
+  --timeout D      مهلة كل مسبار (افتراضي 400ms)
+  --workers N      مسابر متوازية (افتراضي 96)
+  --json           خروج JSON بدل الجدول
+  --version        يطبع الإصدار ويخرج
+`

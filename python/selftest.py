@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """selftest - تشغيل كل أدوات Term Forge على بيانات حقيقية / test every tool."""
 
+import base64
 import os
 import shutil
 import struct
@@ -169,8 +170,12 @@ def write_jpeg(path, exif=None):
                  + b"\x00" * 500 + b"\xff\xd9")
 
 
-def make_pdf(path, pages):
-    """Build a real PDF: FlateDecode content streams and a font resource."""
+def make_pdf(path, pages, ascii85=False):
+    """Build a real PDF: FlateDecode content streams and a font resource.
+
+    ascii85=True wraps the stream as [ /ASCII85Decode /FlateDecode ], the filter
+    chain ReportLab and several office exporters use.
+    """
     objects = []
     page_numbers = [4 + index * 2 for index in range(len(pages))]
     objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
@@ -179,10 +184,15 @@ def make_pdf(path, pages):
     objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
     for index, text in enumerate(pages):
         content = zlib.compress(("BT /F1 14 Tf 72 720 Td (%s) Tj ET" % text).encode("latin-1"))
+        if ascii85:
+            content = base64.a85encode(content) + b"~>"
+            filters = b"/Filter [ /ASCII85Decode /FlateDecode ]"
+        else:
+            filters = b"/Filter /FlateDecode"
         objects.append(("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
                         "/Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>"
                         % (page_numbers[index] + 1)).encode())
-        objects.append(b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(content)
+        objects.append(b"<< /Length %d " % len(content) + filters + b" >>\nstream\n"
                        + content + b"\nendstream")
     data = bytearray(b"%PDF-1.4\n")
     for number, body in enumerate(objects, 1):
@@ -229,6 +239,14 @@ def test_csv_clean(root):
     check("csv_clean: duplicates and blanks removed", len(rows) == 5, text)
     check("csv_clean: Arabic kept", "منى,الجيزة" in text, text)
     check("csv_clean: columns unified", rows and rows[0] == "name,city,amount,note", rows[:1])
+    mixed = os.path.join(root, "mixed.csv")
+    with open(mixed, "wb") as fh:
+        fh.write("الاسم,المبلغ\nأحمد,100\n".encode("utf-8") + "خالد,5\n".encode("cp1256"))
+    mixed_out = os.path.join(root, "mixed.out.csv")
+    code, out, err = run("data/csv_clean.py", mixed, "--out", mixed_out, "--report")
+    text = open(mixed_out, encoding="utf-8-sig").read()
+    check("csv_clean: utf-8 file with one cp1256 line stays readable",
+          code == 0 and "الاسم" in text and "خالد" in text, text + err)
 
 
 def test_csv_query(root):
@@ -288,6 +306,16 @@ def test_json_csv(root):
     payload = open(back, encoding="utf-8").read()
     check("json_csv: csv to json with types",
           code == 0 and '"user.age": 30' in payload, payload + err)
+    default_csv = os.path.join(root, "default.csv")
+    code, out, err = run("data/json_csv.py", data, "--out", default_csv)
+    default_text = open(default_csv, encoding="utf-8-sig").read() if os.path.exists(default_csv) else ""
+    check("json_csv: a .json name means JSON to CSV without --to",
+          code == 0 and "user.name" in default_text, default_text + err)
+    broken = os.path.join(root, "broken.json")
+    write(broken, "{not json")
+    code, out, err = run("data/json_csv.py", broken)
+    check("json_csv: bad input is a clean error, not a traceback",
+          code == 1 and "Traceback" not in err, err)
 
 
 def test_tidy(root):
@@ -346,6 +374,25 @@ def test_bulk_replace(root):
     text = open(os.path.join(folder, "notes.txt"), encoding="utf-8").read()
     check("bulk_replace: undo", code == 0 and "TODO" in text, text + err)
 
+    ro_folder = os.path.join(root, "readonly")
+    os.makedirs(ro_folder, exist_ok=True)
+    write(os.path.join(ro_folder, "open.txt"), "cairo\n")
+    write(os.path.join(ro_folder, "locked.txt"), "cairo\n")
+    os.chmod(os.path.join(ro_folder, "locked.txt"), 0o444)
+    code, out, err = run("files/bulk_replace.py", ro_folder, "--pattern", "cairo",
+                         "--replacement", "CAIRO", "--apply")
+    check("bulk_replace: read-only file is reported, not a crash",
+          code == 1 and "Traceback" not in err, out + err)
+    opened = open(os.path.join(ro_folder, "open.txt"), encoding="utf-8").read()
+    locked = open(os.path.join(ro_folder, "locked.txt"), encoding="utf-8").read()
+    check("bulk_replace: writable file changed, read-only one untouched",
+          "CAIRO" in opened and "cairo" in locked, opened + locked)
+    code, out, err = run("files/bulk_replace.py", ro_folder, "--undo")
+    opened = open(os.path.join(ro_folder, "open.txt"), encoding="utf-8").read()
+    check("bulk_replace: undo still works after a partial run",
+          code == 0 and "cairo" in opened, out + err)
+    os.chmod(os.path.join(ro_folder, "locked.txt"), 0o644)
+
 
 def test_hash_check(root):
     folder = make_tree(root)
@@ -389,6 +436,12 @@ def test_text_stats(root):
     check("text_stats: reading time", "min" in out, out)
     code, out, err = run("text/text_stats.py", stdin="one two two three")
     check("text_stats: reads stdin", code == 0 and "4" in out, out + err)
+    blob = os.path.join(root, "blob.bin")
+    with open(blob, "wb") as fh:
+        fh.write(bytes(range(256)) * 4)
+    code, out, err = run("text/text_stats.py", blob)
+    check("text_stats: says so for a binary file instead of counting noise",
+          code == 1 and "not a text file" in err, out + err)
 
 
 def test_pdf_text(root):
@@ -405,6 +458,11 @@ def test_pdf_text(root):
     code, out, err = run("text/pdf_text.py", empty)
     check("pdf_text: honest about a page with no text",
           code == 4 and "no text layer" in out, out + err)
+    chained = os.path.join(root, "chained.pdf")
+    make_pdf(chained, ["Stream after two filters"], ascii85=True)
+    code, out, err = run("text/pdf_text.py", chained)
+    check("pdf_text: reads a [ /ASCII85Decode /FlateDecode ] stream",
+          code == 0 and "Stream after two filters" in out, out + err)
 
 
 def test_secrets(root):

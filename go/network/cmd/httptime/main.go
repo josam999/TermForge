@@ -35,6 +35,7 @@ func main() {
 	method := flag.String("method", "GET", "HTTP method")
 	asJSON := flag.Bool("json", false, "print JSON instead of a table")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: httptime [flags] <url>\n\n")
 		fmt.Fprintf(os.Stderr, "Time DNS, TCP connect, TLS handshake, time to first byte and the whole request,\n")
 		fmt.Fprintf(os.Stderr, "repeated a few times and shown as a table.\n\n")
@@ -195,3 +196,24 @@ func trimErr(err error) string {
 	}
 	return msg
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `httptime — تفصيل زمن الطلب
+
+بيقيس DNS والاتصال و TLS وأول بايت والطلب كله، ويكرّره كذا مرة ويطلعهم جدول.
+
+الاستخدام:
+  httptime [flags] <url>
+
+أمثلة:
+  httptime https://example.com
+  httptime --count 10 --method HEAD https://example.com
+  httptime --json http://192.168.1.10:8080/
+
+الخيارات:
+  --count N       كام مرة يطلب اللينك (افتراضي 5)
+  --method M      طريقة HTTP (افتراضي GET)
+  --timeout D     مهلة كل محاولة (افتراضي 15s)
+  --json          خروج JSON بدل الجدول
+  --version       يطبع الإصدار ويخرج
+`

@@ -27,12 +27,14 @@ func main() {
 	timeout := flag.Duration("timeout", 60*time.Second, "timeout for connecting and for a stalled transfer")
 	quiet := flag.Bool("quiet", false, "no progress lines, only results")
 	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, arHelp)
 		fmt.Fprintf(os.Stderr, "usage: fetch [flags] <url> [url ...]\n\n")
 		fmt.Fprintf(os.Stderr, "Download files, resuming a partial file with an HTTP Range request when one exists.\n\n")
 		fmt.Fprintf(os.Stderr, "examples:\n")
 		fmt.Fprintf(os.Stderr, "  fetch https://example.com/big.iso\n")
 		fmt.Fprintf(os.Stderr, "  fetch --out ~/Downloads --concurrency 3 URL1 URL2 URL3\n")
 		fmt.Fprintf(os.Stderr, "  fetch --out report.pdf https://example.com/report\n\n")
+		fmt.Fprintf(os.Stderr, "flags go before the URLs: fetch --out x.zip https://...\n\n")
 		fmt.Fprintf(os.Stderr, "flags:\n")
 		flag.PrintDefaults()
 	}
@@ -44,6 +46,13 @@ func main() {
 		return
 	}
 	urls := flag.Args()
+	for _, arg := range urls {
+		if strings.HasPrefix(arg, "-") {
+			fmt.Fprintf(os.Stderr, "fetch: %q looks like a flag after a URL / الخيارات لازم تيجي قبل اللينك\n", arg)
+			fmt.Fprintf(os.Stderr, "       fetch --out FILE <url>   not   fetch <url> --out FILE\n")
+			os.Exit(2)
+		}
+	}
 	if len(urls) == 0 {
 		flag.Usage()
 		os.Exit(2)
@@ -354,3 +363,28 @@ func isTerminal(f *os.File) bool {
 	}
 	return fi.Mode()&os.ModeCharDevice != 0
 }
+
+// arHelp is the Arabic half of --help; the English block and the flag list follow it.
+const arHelp = `fetch — تنزيل ملفات من الترمنس
+
+بينزّل لينك أو أكتر، ولو الملف موجود ناقص بيكمّل من نص الطريق (Range)،
+وبيعيد المحاولة لو الاتصال قطع، وبينزّل كذا لينك في نفس الوقت.
+
+الاستخدام:
+  fetch [flags] <url> [url ...]
+
+أمثلة:
+  fetch https://example.com/big.iso
+  fetch --out ~/Downloads --concurrency 3 URL1 URL2 URL3
+  fetch --out report.pdf https://example.com/report
+
+الخيارات:
+  --out PATH        ملف الخروج، أو مجلد لو أكتر من لينك
+  --concurrency N   كام لينك في نفس الوقت (افتراضي 4)
+  --retries N       محاولات إضافية بعد الأولى (افتراضي 3)
+  --timeout D       مهلة الاتصال والتحميل الواقف (افتراضي 1m0s)
+  --quiet           النتايج بس، من غير سطر التقدم
+  --version         يطبع الإصدار ويخرج
+
+خلي الخيارات قبل اللينك:  fetch --out x.zip https://...
+`
