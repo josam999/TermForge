@@ -79,11 +79,11 @@ def flatten(obj, prefix="", out=None):
 def json_to_rows(data, do_flatten=True):
     if isinstance(data, dict):
         lists = [v for v in data.values() if isinstance(v, list)]
-        if lists and len(lists) == len(data) and len({len(v) for v in lists}) == 1:
+        if len(lists) == 1 and len(data) == 1:
+            items = lists[0]
+        elif lists and len(lists) == len(data) and len({len(v) for v in lists}) == 1:
             keys = list(data.keys())
             items = [dict(zip(keys, row)) for row in zip(*[data[k] for k in keys])]
-        elif len(lists) == 1 and len(data) == 1:
-            items = lists[0]
         else:
             items = [data]
     elif isinstance(data, list):
