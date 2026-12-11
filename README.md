@@ -134,11 +134,16 @@ book.pdf: 12/14 صفحة اتقرت / pages read · 2 فشلت / failed
 | `bulk_replace` | `--apply` بيعدل الملفات في مكانها | نسخة كل ملف في `.bulk_replace_undo/`، و`--undo` بيرجعها |
 | `hash_check` | قراءة بس، بيكتب ملف البصمات | امسح ملف البصمات |
 | `photos_sort` | بتنقل الصور (بس مع `--apply`) | `photos_sort FOLDER --undo` |
+| `syncdirs` | بينسخ من مجلد لمجلد، مفيش كتابة غير مع `--apply`، و`--delete-extra` بيمسح ملفات في الوجهة نهائي | مفيش مسح من غير `--delete-extra`، والمسح مفيش له رجوع: جرّبه من غير `--apply` الأول |
+| `fileserve` | بيشارك مجلد على الواي فاي مع رفع، فأي جهاز على الشبكة يقدر يكتب فيه | وقّف السيرفر وامسح الملفات المرفوعة، و`--auth user:pass` بيطلب باسورد |
+| `fetch` | بينزّل في الملف أو المجلد اللي انت سميته | امسح الملفات |
+| `netcheck` | قراءة بس، و`--scan` بيفتح اتصالات على جهاز تاني، خليه على شبكتك انت | مفيش حاجة تتغير |
+| `uptime` · `speedtest` · `lanmap` · `httptime` · `qr` · `jsonq` | قراءة بس | مفيش حاجة تتغير |
 | `text_stats` · `pdf_text` · `secrets_scan` | قراءة بس | مفيش حاجة تتغير |
 | `install.sh` | بينسخ ملفات في `$PREFIX/bin` أو `~/.local/bin` | امسح الملفات من المجلد |
 
 قاعدة واحدة: أي أداة بتلمس ملفات ليها وضع تجربة من غيره مفيش حاجة بتتحرك.
-`tidy_folder` و`bulk_replace` و`photos_sort` بيعرضوا الخطة الأول، والتنفيذ محتاج `--apply`.
+`tidy_folder` و`bulk_replace` و`photos_sort` و`syncdirs` بيعرضوا الخطة الأول، والتنفيذ محتاج `--apply`.
 
 </div>
 
@@ -252,11 +257,16 @@ $ tidy_folder ~/Download --undo   # puts everything back
 | `bulk_replace` | `--apply` rewrites files in place | a copy of every file in `.bulk_replace_undo/`, `--undo` restores |
 | `hash_check` | read only, writes the checksum file | delete the checksum file |
 | `photos_sort` | moves photos, and only with `--apply` | `photos_sort FOLDER --undo` |
+| `syncdirs` | copies SRC into DST; nothing is written without `--apply`, and `--delete-extra` deletes files in DST for good | nothing is deleted without `--delete-extra`, and there is no undo for the deleted ones: run it as a dry run first |
+| `fileserve` | serves a folder over the local network with upload, so another device can write into it | stop the server and delete the uploaded files; `--auth user:pass` asks for a password |
+| `fetch` | downloads into the file or folder you name | delete the files |
+| `netcheck` | read only; `--scan` opens connections to another machine, so keep it to your own network | nothing changes |
+| `uptime`, `speedtest`, `lanmap`, `httptime`, `qr`, `jsonq` | read only | nothing changes |
 | `text_stats`, `pdf_text`, `secrets_scan` | read only | nothing changes |
 | `install.sh` | copies files into `$PREFIX/bin` or `~/.local/bin` | delete them from that folder |
 
 One rule: every tool that touches files has a dry-run mode. `tidy_folder`, `bulk_replace` and
-`photos_sort` show the plan first and need `--apply` to act.
+`photos_sort` and `syncdirs` show the plan first and need `--apply` to act.
 
 ## Requirements
 
